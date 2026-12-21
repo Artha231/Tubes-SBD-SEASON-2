@@ -1,0 +1,27 @@
+{
+  "name": "toko-pulih-app",
+  "version": "1.0.0",
+  "description": "Aplikasi Manajemen Toko Pulih - Tugas Besar Basis Data (Node.js, Express, MySQL)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test:security": "node tests/security.test.js",
+    "test:api": "node tests/readonly_api.test.js",
+    "bench": "node scripts/benchmark_load.js"
+  },
+  "keywords": [
+    "mysql",
+    "express",
+    "basis-data",
+    "toko-pulih"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "mysql2": "^3.12.0"
+  }
+}

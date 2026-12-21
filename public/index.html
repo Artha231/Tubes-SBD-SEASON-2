@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Toko Pulih — Manajemen Basis Data &amp; Access Control</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">TP</div>
+      <div>
+        <h1>Toko Pulih</h1>
+        <p class="subtitle">Sistem Manajemen Transaksi &amp; Basis Data MySQL</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="db-badge" id="dbStatusBadge">Memeriksa koneksi...</div>
+      <div class="user-session hidden" id="userSessionBox">
+        <span class="role-pill" id="activeUserLabel">-</span>
+        <button class="btn btn-secondary btn-sm" id="logoutBtn">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOGIN VIEW -->
+  <section id="loginSection" class="login-wrapper">
+    <div class="card login-card">
+      <h2>Masuk ke Sistem Toko Pulih</h2>
+      <p class="muted">Silakan login menggunakan salah satu dari 4 akun uji untuk menguji kebijakan <strong>Role-Based Access Control (RBAC)</strong>.</p>
+
+      <div id="loginAlertBox" class="alert hidden" role="alert"></div>
+
+      <form id="loginForm" class="login-form">
+        <div class="form-group">
+          <label for="loginUsername">Username</label>
+          <input type="text" id="loginUsername" autocomplete="username" placeholder="admin / kasir / gudang / analis" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" autocomplete="current-password" placeholder="Masukkan password" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">Masuk</button>
+      </form>
+
+      <div class="demo-accounts">
+        <h3>Akun Uji Access Control (4 User)</h3>
+        <p class="muted">Klik salah satu tombol di bawah untuk mengisi form login otomatis:</p>
+        <div class="demo-grid">
+          <button type="button" class="demo-btn" data-user="admin" data-pass="Admin#2026">
+            <strong>admin</strong> (ADMIN)<br />
+            <span>Akses penuh seluruh tabel &amp; laporan</span>
+          </button>
+          <button type="button" class="demo-btn" data-user="kasir" data-pass="Kasir#2026">
+            <strong>kasir</strong> (KASIR)<br />
+            <span>Pelanggan &amp; buat pesanan (tanpa hapus/laporan)</span>
+          </button>
+          <button type="button" class="demo-btn" data-user="gudang" data-pass="Gudang#2026">
+            <strong>gudang</strong> (GUDANG)<br />
+            <span>Kelola produk &amp; baca pesanan (tanpa pelanggan/hapus)</span>
+          </button>
+          <button type="button" class="demo-btn" data-user="analis" data-pass="Analis#2026">
+            <strong>analis</strong> (ANALIS)<br />
+            <span>Read-only semua data &amp; laporan analitik</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- APP VIEW (SETELAH LOGIN) -->
+  <div id="appShell" class="hidden">
+    <nav class="nav-tabs" aria-label="Menu Utama">
+      <button class="tab-btn active" data-tab="dashboard">Dashboard</button>
+      <button class="tab-btn" data-tab="pesanan">Pesanan (1 Jt+)</button>
+      <button class="tab-btn" data-tab="produk">Produk</button>
+      <button class="tab-btn" data-tab="pelanggan">Pelanggan</button>
+      <button class="tab-btn" data-tab="laporan">Laporan &amp; Analitik</button>
+      <button class="tab-btn" data-tab="access-control">Uji Access Control</button>
+    </nav>
+
+    <main class="container">
+      <div id="alertBox" class="alert hidden" role="alert"></div>
+
+      <!-- TAB: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="section-header">
+          <h2>Ringkasan Database <code>toko_pulih</code></h2>
+          <button class="btn btn-secondary" id="refreshDashboardBtn">Muat Ulang</button>
+        </div>
+        <div class="cards-grid" id="tableStatsGrid"></div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3>5 Pesanan Terbaru</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Pelanggan</th>
+                    <th>Tanggal</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody id="recentOrdersBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Produk Stok Terendah</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Nama Produk</th>
+                    <th>Harga</th>
+                    <th>Stok</th>
+                  </tr>
+                </thead>
+                <tbody id="lowStockBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: PESANAN -->
+      <section id="tab-pesanan" class="tab-panel">
+        <div class="section-header">
+          <h2>Daftar Pesanan (Keyset Pagination)</h2>
+          <button class="btn btn-primary" id="toggleOrderFormBtn">+ Buat Pesanan Baru</button>
+        </div>
+
+        <div class="card hidden" id="orderFormCard">
+          <h3>Buat Pesanan Baru (Transaksi ACID)</h3>
+          <form id="createOrderForm">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="orderCustomerSelect">Pelanggan</label>
+                <select id="orderCustomerSelect" required></select>
+              </div>
+            </div>
+
+            <div class="order-items-header">
+              <span>Item Produk</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="addOrderItemBtn">+ Tambah Baris</button>
+            </div>
+            <div id="orderItemsContainer"></div>
+
+            <div class="form-actions">
+              <div class="order-preview-total">Estimasi Total: <strong id="orderPreviewTotal">Rp 0</strong></div>
+              <div>
+                <button type="button" class="btn btn-secondary" id="cancelOrderFormBtn">Batal</button>
+                <button type="submit" class="btn btn-primary">Simpan Pesanan</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <form id="orderFilterForm" class="filter-bar">
+            <select id="filterCustomer">
+              <option value="">Semua Pelanggan</option>
+            </select>
+            <input type="date" id="filterStartDate" aria-label="Tanggal Mulai" />
+            <input type="date" id="filterEndDate" aria-label="Tanggal Akhir" />
+            <select id="filterLimit">
+              <option value="20">20 baris</option>
+              <option value="50">50 baris</option>
+              <option value="100">100 baris</option>
+            </select>
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <button type="button" class="btn btn-secondary" id="resetOrderFilterBtn">Reset</button>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID Pesanan</th>
+                  <th>Pelanggan</th>
+                  <th>Kota</th>
+                  <th>Tanggal</th>
+                  <th>Total</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="pagination-bar">
+            <button class="btn btn-secondary" id="prevOrdersBtn" disabled>&larr; Sebelumnya</button>
+            <span id="ordersCursorInfo" class="muted">Menampilkan halaman terbaru</span>
+            <button class="btn btn-secondary" id="nextOrdersBtn" disabled>Berikutnya &rarr;</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: PRODUK -->
+      <section id="tab-produk" class="tab-panel">
+        <div class="section-header">
+          <h2>Master Produk</h2>
+          <button class="btn btn-primary" id="newProductBtn">+ Tambah Produk</button>
+        </div>
+
+        <div class="card hidden" id="productFormCard">
+          <h3 id="productFormTitle">Tambah Produk</h3>
+          <form id="productForm" class="form-grid">
+            <input type="hidden" id="productIdInput" />
+            <div class="form-group">
+              <label for="productNameInput">Nama Produk</label>
+              <input type="text" id="productNameInput" maxlength="80" required />
+            </div>
+            <div class="form-group">
+              <label for="productPriceInput">Harga (Rp)</label>
+              <input type="number" id="productPriceInput" min="0" step="0.01" required />
+            </div>
+            <div class="form-group">
+              <label for="productStockInput">Stok</label>
+              <input type="number" id="productStockInput" min="0" step="1" required />
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" id="cancelProductBtn">Batal</button>
+              <button type="submit" class="btn btn-primary">Simpan</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="filter-bar">
+            <input type="search" id="productSearchInput" placeholder="Cari nama produk..." />
+            <button type="button" class="btn btn-secondary" id="productSearchBtn">Cari</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nama Produk</th>
+                  <th>Harga</th>
+                  <th>Stok</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="productsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: PELANGGAN -->
+      <section id="tab-pelanggan" class="tab-panel">
+        <div class="section-header">
+          <h2>Master Pelanggan</h2>
+          <button class="btn btn-primary" id="newCustomerBtn">+ Tambah Pelanggan</button>
+        </div>
+
+        <div class="card hidden" id="customerFormCard">
+          <h3 id="customerFormTitle">Tambah Pelanggan</h3>
+          <form id="customerForm" class="form-grid">
+            <input type="hidden" id="customerIdInput" />
+            <div class="form-group">
+              <label for="customerNameInput">Nama Pelanggan</label>
+              <input type="text" id="customerNameInput" maxlength="80" required />
+            </div>
+            <div class="form-group">
+              <label for="customerCityInput">Kota</label>
+              <input type="text" id="customerCityInput" maxlength="40" />
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" id="cancelCustomerBtn">Batal</button>
+              <button type="submit" class="btn btn-primary">Simpan</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="filter-bar">
+            <input type="search" id="customerSearchInput" placeholder="Cari nama atau kota..." />
+            <button type="button" class="btn btn-secondary" id="customerSearchBtn">Cari</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nama</th>
+                  <th>Kota</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="customersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: LAPORAN -->
+      <section id="tab-laporan" class="tab-panel">
+        <div class="section-header">
+          <h2>Laporan &amp; Uji Agregasi Jutaan Baris</h2>
+          <div class="btn-group">
+            <button class="btn btn-primary" id="loadTopProductsBtn">Hitung Produk Terlaris</button>
+            <button class="btn btn-secondary" id="loadSummaryBtn">Hitung Ringkasan Omzet</button>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-title-row">
+              <h3>Produk Terlaris (<code>detail_pesanan</code>)</h3>
+              <span class="badge-muted" id="topProductsTiming">Belum dijalankan</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Produk</th>
+                    <th>Transaksi</th>
+                    <th>Unit Terjual</th>
+                    <th>Estimasi Omzet</th>
+                  </tr>
+                </thead>
+                <tbody id="topProductsBody">
+                  <tr><td colspan="4" class="muted">Klik "Hitung Produk Terlaris" untuk menjalankan agregasi.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h3>Ringkasan Bulanan (<code>pesanan</code>)</h3>
+              <span class="badge-muted" id="summaryTiming">Belum dijalankan</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Bulan</th>
+                    <th>Total Pesanan</th>
+                    <th>Total Omzet</th>
+                  </tr>
+                </thead>
+                <tbody id="monthlySummaryBody">
+                  <tr><td colspan="3" class="muted">Klik "Hitung Ringkasan Omzet" untuk menjalankan agregasi.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: UJI ACCESS CONTROL -->
+      <section id="tab-access-control" class="tab-panel">
+        <div class="section-header">
+          <h2>Pengujian Access Control (RBAC 4 User)</h2>
+          <button class="btn btn-primary" id="runRbacProbeBtn">Jalankan Uji Akses Role Aktif</button>
+        </div>
+
+        <div class="card">
+          <p class="muted">
+            Pengujian ini memanggil endpoint API nyata secara aman (operasi tulis menggunakan payload uji validasi agar tidak mengubah isi <code>toko_pulih</code>) untuk membuktikan pemisahan hak akses HTTP <code>200/400 (Diizinkan)</code> vs <code>403 Forbidden (Ditolak)</code>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Endpoint &amp; Aksi</th>
+                  <th>Role yang Diizinkan</th>
+                  <th>Ekspektasi Role Aktif</th>
+                  <th>Status Aktual API</th>
+                </tr>
+              </thead>
+              <tbody id="rbacProbeBody">
+                <tr><td colspan="4" class="muted">Klik "Jalankan Uji Akses Role Aktif" untuk memulai pengujian.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Matriks Hak Akses 4 User</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Ringkasan Izin</th>
+                </tr>
+              </thead>
+              <tbody id="roleMatrixBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL DETAIL PESANAN -->
+  <div id="orderDetailModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modalOrderTitle">Detail Pesanan</h3>
+        <button class="btn btn-secondary btn-sm" id="closeModalBtn">Tutup</button>
+      </div>
+      <div id="modalOrderMeta" class="modal-meta"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID Produk</th>
+              <th>Nama Produk</th>
+              <th>Harga Satuan</th>
+              <th>Jumlah</th>
+              <th>Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="modalOrderItemsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
